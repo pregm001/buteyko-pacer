@@ -70,7 +70,7 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <span class="w-2.5 h-2.5 rounded-full bg-amberwarm/80 shadow-[0_0_10px_rgba(229,152,82,0.5)]"></span>
-          <h1 class="text-sm font-medium tracking-wide text-sand/90 uppercase">Buteyko <span class="text-muted font-normal">· 5m</span></h1>
+          <h1 class="text-sm font-medium tracking-wide text-sand/90 uppercase">Buteyko <span id="headerDuration" class="text-muted font-normal">· 5m</span></h1>
         </div>
 
         <!-- Control Pause (CP) Modal Trigger -->
@@ -194,41 +194,60 @@
         </div>
       </div>
 
-      <!-- Collapsible Custom Cadence Adjuster -->
+      <!-- Collapsible Custom Session & Cadence Adjuster -->
       <div class="text-center">
         <button id="toggleCustomBtn" type="button" class="text-[11px] text-muted hover:text-sand/80 transition-colors inline-flex items-center gap-1 py-1">
-          <span>Customize cadence</span>
+          <span>Customize time &amp; cadence</span>
           <svg id="customChevron" class="w-3 h-3 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
           </svg>
         </button>
 
-        <div id="customPanel" class="hidden mt-2 p-3 rounded-2xl bg-charcoal/80 border border-sand/10 grid grid-cols-3 gap-2">
-          <!-- Inhale Stepper -->
-          <div class="flex flex-col items-center">
-            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Inhale</span>
-            <div class="flex items-center gap-2">
-              <button data-adjust="inhale" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
-              <span id="valInhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">4</span>
-              <button data-adjust="inhale" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+        <div id="customPanel" class="hidden mt-2 p-3.5 rounded-2xl bg-charcoal/80 border border-sand/10 space-y-3">
+          <!-- Session Duration Row -->
+          <div class="flex items-center justify-between pb-3 border-b border-sand/10">
+            <span class="text-[10px] uppercase tracking-wider text-muted">Session</span>
+            <div class="flex items-center gap-1.5">
+              <button data-dur="3" type="button" class="dur-quick px-2 py-0.5 rounded-full bg-obsidian border border-sand/10 text-[11px] text-muted hover:text-sand transition-colors tabular-nums">3m</button>
+              <button data-dur="5" type="button" class="dur-quick px-2 py-0.5 rounded-full bg-obsidian border border-amberwarm/50 text-[11px] text-amberwarm transition-colors tabular-nums">5m</button>
+              <button data-dur="10" type="button" class="dur-quick px-2 py-0.5 rounded-full bg-obsidian border border-sand/10 text-[11px] text-muted hover:text-sand transition-colors tabular-nums">10m</button>
+              <button data-dur="15" type="button" class="dur-quick px-2 py-0.5 rounded-full bg-obsidian border border-sand/10 text-[11px] text-muted hover:text-sand transition-colors tabular-nums">15m</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button data-adjust="duration" data-delta="-1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+              <span id="valDuration" class="text-xs font-medium text-sand w-6 text-center tabular-nums">5m</span>
+              <button data-adjust="duration" data-delta="1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
             </div>
           </div>
-          <!-- Exhale Stepper -->
-          <div class="flex flex-col items-center">
-            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Exhale</span>
-            <div class="flex items-center gap-2">
-              <button data-adjust="exhale" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
-              <span id="valExhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">6</span>
-              <button data-adjust="exhale" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+
+          <!-- Cadence Steppers -->
+          <div class="grid grid-cols-3 gap-2">
+            <!-- Inhale Stepper -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Inhale</span>
+              <div class="flex items-center gap-2">
+                <button data-adjust="inhale" data-delta="-1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+                <span id="valInhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">4</span>
+                <button data-adjust="inhale" data-delta="1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+              </div>
             </div>
-          </div>
-          <!-- Pause Stepper -->
-          <div class="flex flex-col items-center">
-            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Pause</span>
-            <div class="flex items-center gap-2">
-              <button data-adjust="pause" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
-              <span id="valPause" class="text-xs font-medium text-sand w-4 text-center tabular-nums">0</span>
-              <button data-adjust="pause" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+            <!-- Exhale Stepper -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Exhale</span>
+              <div class="flex items-center gap-2">
+                <button data-adjust="exhale" data-delta="-1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+                <span id="valExhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">6</span>
+                <button data-adjust="exhale" data-delta="1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+              </div>
+            </div>
+            <!-- Pause Stepper -->
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Pause</span>
+              <div class="flex items-center gap-2">
+                <button data-adjust="pause" data-delta="-1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+                <span id="valPause" class="text-xs font-medium text-sand w-4 text-center tabular-nums">0</span>
+                <button data-adjust="pause" data-delta="1" type="button" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+              </div>
             </div>
           </div>
         </div>
@@ -311,19 +330,19 @@
       // ==========================================
       // 1. STATE & CONSTANTS
       // ==========================================
-      const SESSION_DURATION_SEC = 300; // 5 minutes
-
       const STORAGE_KEYS = {
         DAILY: 'buteyko_daily_v1',
         CP_HISTORY: 'buteyko_cp_history_v1',
         SOUND: 'buteyko_sound_v1',
         VOLUME: 'buteyko_volume_v1',
+        DURATION: 'buteyko_duration_v1',
       };
 
       const state = {
+        sessionMinutes: 5,
         cadence: { inhale: 4, exhale: 6, pause: 0 },
         isRunning: false,
-        sessionRemainingMs: SESSION_DURATION_SEC * 1000,
+        sessionRemainingMs: 5 * 60 * 1000,
         phase: 'inhale', // 'inhale' | 'exhale' | 'pause'
         phaseRemainingMs: 4000,
         lastTickTime: null,
@@ -343,6 +362,7 @@
       // 2. DOM ELEMENTS
       // ==========================================
       const el = {
+        headerDuration: document.getElementById('headerDuration'),
         sessionTimer: document.getElementById('sessionTimerDisplay'),
         sessionStatus: document.getElementById('sessionStatusText'),
         wakeLockBadge: document.getElementById('wakeLockBadge'),
@@ -367,6 +387,8 @@
         customChevron: document.getElementById('customChevron'),
         customPanel: document.getElementById('customPanel'),
         adjBtns: document.querySelectorAll('.adj-btn'),
+        durQuickBtns: document.querySelectorAll('.dur-quick'),
+        valDuration: document.getElementById('valDuration'),
         valInhale: document.getElementById('valInhale'),
         valExhale: document.getElementById('valExhale'),
         valPause: document.getElementById('valPause'),
@@ -656,8 +678,12 @@
         el.sessionTimer.textContent = formatTime(state.sessionRemainingMs);
       }
 
+      function getSessionDurationMs() {
+        return state.sessionMinutes * 60 * 1000;
+      }
+
       function startSession() {
-        const isFresh = state.sessionRemainingMs === SESSION_DURATION_SEC * 1000;
+        const isFresh = state.sessionRemainingMs === getSessionDurationMs();
         if (state.sessionRemainingMs <= 0) {
           resetSession();
         }
@@ -698,12 +724,12 @@
         state.isRunning = false;
         clearInterval(state.timerId);
         releaseWakeLock();
-        state.sessionRemainingMs = SESSION_DURATION_SEC * 1000;
+        state.sessionRemainingMs = getSessionDurationMs();
         state.phase = 'inhale';
         state.phaseRemainingMs = state.cadence.inhale * 1000;
 
         el.sessionTimer.textContent = formatTime(state.sessionRemainingMs);
-        el.sessionStatus.textContent = 'Ready · 5-Min Session';
+        el.sessionStatus.textContent = `Ready · ${state.sessionMinutes}-Min Session`;
         el.phaseCountdown.textContent = String(state.cadence.inhale);
         el.playIcon.classList.remove('hidden');
         el.pauseIcon.classList.add('hidden');
@@ -736,16 +762,44 @@
 
         playChime('complete');
         markCurrentTimeSlotDone();
-        showToast('5-min session complete');
+        showToast(`${state.sessionMinutes}-min session complete`);
       }
 
       // ==========================================
-      // 5. CADENCE DISPLAY & CUSTOMIZER
+      // 5. SESSION DURATION & CADENCE CUSTOMIZER
       // ==========================================
+      function setSessionMinutes(mins) {
+        const clamped = Math.max(1, Math.min(60, mins));
+        const wasAtFull = !state.isRunning && state.sessionRemainingMs === getSessionDurationMs();
+        state.sessionMinutes = clamped;
+        try {
+          localStorage.setItem(STORAGE_KEYS.DURATION, String(clamped));
+        } catch (e) {}
+        if (!state.isRunning && (wasAtFull || state.sessionRemainingMs <= 0)) {
+          state.sessionRemainingMs = getSessionDurationMs();
+          el.sessionTimer.textContent = formatTime(state.sessionRemainingMs);
+          el.sessionStatus.textContent = `Ready · ${state.sessionMinutes}-Min Session`;
+        }
+        updateCadenceUI();
+      }
+
       function updateCadenceUI() {
+        if (el.headerDuration) el.headerDuration.textContent = `· ${state.sessionMinutes}m`;
+        if (el.valDuration) el.valDuration.textContent = `${state.sessionMinutes}m`;
         el.valInhale.textContent = state.cadence.inhale;
         el.valExhale.textContent = state.cadence.exhale;
         el.valPause.textContent = state.cadence.pause;
+
+        el.durQuickBtns.forEach((btn) => {
+          const d = parseInt(btn.dataset.dur, 10);
+          if (d === state.sessionMinutes) {
+            btn.classList.add('border-amberwarm/50', 'text-amberwarm');
+            btn.classList.remove('border-sand/10', 'text-muted');
+          } else {
+            btn.classList.remove('border-amberwarm/50', 'text-amberwarm');
+            btn.classList.add('border-sand/10', 'text-muted');
+          }
+        });
 
         if (el.cadenceSummary) {
           const pausePart = state.cadence.pause > 0
@@ -760,7 +814,7 @@
             pausePart;
         }
 
-        if (!state.isRunning && state.sessionRemainingMs === SESSION_DURATION_SEC * 1000) {
+        if (!state.isRunning && state.sessionRemainingMs === getSessionDurationMs()) {
           state.phaseRemainingMs = state.cadence.inhale * 1000;
           el.phaseCountdown.textContent = String(state.cadence.inhale);
         }
@@ -1089,10 +1143,21 @@
         el.customChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
       });
 
+      el.durQuickBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const d = parseInt(btn.dataset.dur, 10);
+          if (!isNaN(d)) setSessionMinutes(d);
+        });
+      });
+
       el.adjBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
           const field = btn.dataset.adjust;
           const delta = parseInt(btn.dataset.delta, 10);
+          if (field === 'duration') {
+            setSessionMinutes(state.sessionMinutes + delta);
+            return;
+          }
           const limits = {
             inhale: [2, 8],
             exhale: [3, 12],
@@ -1162,6 +1227,14 @@
       });
 
       el.cpResetBtn.addEventListener('click', resetCpStopwatch);
+
+      // Restore persisted session duration
+      try {
+        const savedDur = parseInt(localStorage.getItem(STORAGE_KEYS.DURATION), 10);
+        if (!isNaN(savedDur) && savedDur >= 1 && savedDur <= 60) {
+          state.sessionMinutes = savedDur;
+        }
+      } catch (e) {}
 
       // Initialize WAV audio bank, Home Screen icon, and UI
       generateAppleTouchIcon();
