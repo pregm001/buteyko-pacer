@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Buteyko" />
+  <meta name="theme-color" content="#0d0e11" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d0e11'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23d99b52' stroke-width='2.5' opacity='0.35'/%3E%3Ccircle cx='32' cy='32' r='12' fill='none' stroke='%23d99b52' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23d99b52'/%3E%3C/svg%3E" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <title>Buteyko · 5-Min HRV & Sleep Pacer</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    // Configure Tailwind with custom warm, low-blue-light palette
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            obsidian: '#0d0e11',
+            charcoal: '#15171c',
+            ember: '#d97706',
+            amberwarm: '#e59852',
+            terracotta: '#c25e44',
+            sage: '#7c9885',
+            sand: '#e8e2d9',
+            muted: '#8c857b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Phone-first ergonomics: safe areas, no accidental text selection or double-tap zoom */
+    html, body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    button, input {
+      touch-action: manipulation;
+    }
+    .safe-area-container {
+      padding-top: max(1.5rem, env(safe-area-inset-top));
+      padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+      padding-left: max(1.25rem, env(safe-area-inset-left));
+      padding-right: max(1.25rem, env(safe-area-inset-right));
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-sand font-sans antialiased selection:bg-amberwarm/30 selection:text-sand min-h-screen flex flex-col justify-between overflow-x-hidden">
+
+  <!-- Main App Container -->
+  <div class="w-full max-w-md mx-auto min-h-screen flex flex-col justify-between px-5 py-6 sm:py-8 safe-area-container">
+
+    <!-- Top Navigation, Audio Bar & Daily 3x Tracker -->
+    <header class="space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-amberwarm/80 shadow-[0_0_10px_rgba(229,152,82,0.5)]"></span>
+          <h1 class="text-sm font-medium tracking-wide text-sand/90 uppercase">Buteyko <span class="text-muted font-normal">· 5m</span></h1>
+        </div>
+
+        <!-- Control Pause (CP) Modal Trigger -->
+        <button id="openCpBtn" type="button" class="px-3 py-1.5 rounded-full bg-charcoal border border-sand/10 hover:border-amberwarm/40 text-xs font-medium text-sand/85 transition-colors flex items-center gap-1.5" aria-label="Open Control Pause Test">
+          <svg class="w-3.5 h-3.5 text-amberwarm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2 2"></path>
+            <path d="M9 3h6"></path>
+          </svg>
+          <span>CP Test</span>
+          <span id="headerLatestCp" class="text-sage font-semibold hidden"></span>
+        </button>
+      </div>
+
+      <!-- Compact Audio Controls Bar: Sound Toggle, Test Sound, Volume Slider -->
+      <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-charcoal/90 border border-sand/10">
+        <div class="flex items-center gap-2">
+          <!-- Sound On/Off Toggle -->
+          <button id="soundToggleBtn" type="button" class="p-1.5 rounded-full bg-obsidian border border-sand/10 hover:border-amberwarm/40 text-amberwarm transition-colors" aria-label="Toggle Chimes" title="Toggle Audio Chimes">
+            <svg id="soundOnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 010 14.14"></path>
+            </svg>
+            <svg id="soundOffIcon" class="w-4 h-4 hidden text-muted" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+              <line x1="23" y1="9" x2="17" y2="15" stroke-linecap="round"></line>
+              <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round"></line>
+            </svg>
+          </button>
+
+          <!-- Prominent Test Sound Button -->
+          <button id="testSoundBtn" type="button" class="px-3 py-1.5 rounded-full bg-amberwarm/15 hover:bg-amberwarm/25 border border-amberwarm/40 text-amberwarm text-xs font-medium transition-all active:scale-95 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <span>Test Sound</span>
+          </button>
+        </div>
+
+        <!-- Compact Volume Slider (Default 85%) -->
+        <div class="flex items-center gap-2 flex-1 max-w-[130px] justify-end">
+          <input id="volumeSlider" type="range" min="0" max="100" value="85" aria-label="Chime Volume" class="w-full h-1.5 bg-obsidian rounded-lg appearance-none cursor-pointer accent-amberwarm" />
+          <span id="volumeLabel" class="text-[11px] text-muted tabular-nums w-8 text-right">85%</span>
+        </div>
+      </div>
+
+      <!-- Daily 3x Session Tracker -->
+      <div class="grid grid-cols-3 gap-2" role="group" aria-label="Daily 3x Session Tracker">
+        <button data-slot="morning" class="slot-pill flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-charcoal border border-sand/5 text-xs font-medium text-muted transition-all hover:border-sand/20">
+          <span class="slot-dot w-3.5 h-3.5 rounded-full border border-muted/50 flex items-center justify-center transition-colors"></span>
+          <span>Morning</span>
+        </button>
+        <button data-slot="midday" class="slot-pill flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-charcoal border border-sand/5 text-xs font-medium text-muted transition-all hover:border-sand/20">
+          <span class="slot-dot w-3.5 h-3.5 rounded-full border border-muted/50 flex items-center justify-center transition-colors"></span>
+          <span>Midday</span>
+        </button>
+        <button data-slot="presleep" class="slot-pill flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-charcoal border border-sand/5 text-xs font-medium text-muted transition-all hover:border-sand/20">
+          <span class="slot-dot w-3.5 h-3.5 rounded-full border border-muted/50 flex items-center justify-center transition-colors"></span>
+          <span>Pre-Sleep</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Central Breathing Pacer Stage -->
+    <main class="flex-1 flex flex-col items-center justify-center my-5">
+      <!-- Session Countdown Display -->
+      <div class="mb-5 text-center flex flex-col items-center">
+        <div id="sessionTimerDisplay" class="text-2xl font-light tracking-widest text-sand/90 tabular-nums">05:00</div>
+        <div id="sessionStatusText" class="text-[11px] uppercase tracking-widest text-muted mt-1">Ready · 5-Min Session</div>
+        <!-- Subtle Screen Wake Lock Indicator -->
+        <div id="wakeLockBadge" class="hidden items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full bg-amberwarm/10 border border-amberwarm/25 text-[10px] tracking-wider uppercase text-amberwarm/90">
+          <span class="w-1.5 h-1.5 rounded-full bg-amberwarm animate-pulse"></span>
+          <span>Screen Awake</span>
+        </div>
+      </div>
+
+      <!-- Organic Breathing Circle -->
+      <div class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center">
+        <!-- Outer Ambient Glow Ring -->
+        <div id="pacerGlow" class="absolute w-48 h-48 sm:w-52 sm:h-52 rounded-full bg-amberwarm/10 blur-2xl transition-transform ease-in-out" style="transform: scale(0.85); transition-duration: 1000ms;"></div>
+
+        <!-- Secondary Soft Halo -->
+        <div id="pacerHalo" class="absolute w-48 h-48 sm:w-52 sm:h-52 rounded-full border border-amberwarm/20 bg-amberwarm/5 transition-all ease-in-out" style="transform: scale(0.85); transition-duration: 1000ms;"></div>
+
+        <!-- Core Breathing Orb -->
+        <div id="pacerCore" class="relative w-40 h-40 sm:w-44 sm:h-44 rounded-full bg-gradient-to-br from-charcoal to-[#1c1a18] border border-amberwarm/30 shadow-[0_0_40px_rgba(229,152,82,0.08)] flex flex-col items-center justify-center transition-all ease-in-out" style="transform: scale(0.85); transition-duration: 1000ms;">
+          <!-- Phase Label -->
+          <span id="phaseLabel" class="text-xs sm:text-sm font-medium tracking-wide text-amberwarm/90 transition-colors duration-500">Press Start</span>
+          <!-- Phase Countdown Seconds -->
+          <span id="phaseCountdown" class="text-4xl sm:text-5xl font-light text-sand mt-1 tabular-nums">4</span>
+        </div>
+      </div>
+
+      <!-- Primary Playback Controls -->
+      <div class="mt-7 flex items-center gap-3">
+        <button id="playPauseBtn" type="button" class="px-8 py-3 rounded-full bg-amberwarm hover:bg-ember text-obsidian font-semibold text-sm tracking-wide transition-all active:scale-95 shadow-[0_0_24px_rgba(229,152,82,0.2)] flex items-center gap-2">
+          <svg id="playIcon" class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="pauseIcon" class="w-4 h-4 fill-current hidden" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          <span id="playPauseText">Start Session</span>
+        </button>
+
+        <button id="resetBtn" type="button" class="p-3 rounded-full bg-charcoal border border-sand/10 hover:border-sand/30 text-muted hover:text-sand transition-all active:scale-95" aria-label="Reset Session" title="Reset Session">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- Cadence Presets & Customizer -->
+    <section class="space-y-3 mb-4">
+      <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Buteyko Cadence Presets">
+        <button data-preset="gentle" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-sand/10 text-left transition-all hover:border-amberwarm/40">
+          <div class="text-xs font-medium text-sand">Gentle</div>
+          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 5 · 2s</div>
+        </button>
+        <button data-preset="classic" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-amberwarm/60 text-left transition-all hover:border-amberwarm/60">
+          <div class="text-xs font-medium text-amberwarm">Classic</div>
+          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 6 · 4s</div>
+        </button>
+        <button data-preset="presleep" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-sand/10 text-left transition-all hover:border-amberwarm/40">
+          <div class="text-xs font-medium text-sand">Pre-Sleep</div>
+          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 7 · 3s</div>
+        </button>
+      </div>
+
+      <!-- Collapsible Custom Cadence Adjuster -->
+      <div class="text-center">
+        <button id="toggleCustomBtn" type="button" class="text-[11px] text-muted hover:text-sand/80 transition-colors inline-flex items-center gap-1 py-1">
+          <span>Customize cadence</span>
+          <svg id="customChevron" class="w-3 h-3 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+          </svg>
+        </button>
+
+        <div id="customPanel" class="hidden mt-2 p-3 rounded-2xl bg-charcoal/80 border border-sand/10 grid grid-cols-3 gap-2">
+          <!-- Inhale Stepper -->
+          <div class="flex flex-col items-center">
+            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Inhale</span>
+            <div class="flex items-center gap-2">
+              <button data-adjust="inhale" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+              <span id="valInhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">4</span>
+              <button data-adjust="inhale" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+            </div>
+          </div>
+          <!-- Exhale Stepper -->
+          <div class="flex flex-col items-center">
+            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Exhale</span>
+            <div class="flex items-center gap-2">
+              <button data-adjust="exhale" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+              <span id="valExhale" class="text-xs font-medium text-sand w-4 text-center tabular-nums">6</span>
+              <button data-adjust="exhale" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+            </div>
+          </div>
+          <!-- Pause Stepper -->
+          <div class="flex flex-col items-center">
+            <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Pause</span>
+            <div class="flex items-center gap-2">
+              <button data-adjust="pause" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
+              <span id="valPause" class="text-xs font-medium text-sand w-4 text-center tabular-nums">4</span>
+              <button data-adjust="pause" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Buteyko Cue -->
+    <footer class="text-center pt-2 border-t border-sand/5">
+      <p class="text-xs text-muted/90 leading-relaxed">
+        Breathe lightly through the nose. Aim for subtle air hunger, never a gasp.
+      </p>
+    </footer>
+  </div>
+
+  <!-- Subtle Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-full bg-charcoal border border-sage/40 text-xs text-sand shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap">
+    Session complete
+  </div>
+
+  <!-- Control Pause (CP) Modal -->
+  <div id="cpModal" class="fixed inset-0 bg-obsidian/90 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-charcoal border border-sand/10 rounded-3xl p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-medium text-sand">Control Pause (CP)</h2>
+          <p class="text-xs text-muted mt-0.5">Objective CO₂ tolerance check</p>
+        </div>
+        <button id="closeCpBtn" type="button" class="p-1.5 rounded-full text-muted hover:text-sand hover:bg-obsidian/60 transition-colors" aria-label="Close Modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-xs text-sand/75 leading-relaxed bg-obsidian/60 p-3 rounded-2xl border border-sand/5">
+        Take a normal quiet breath in, exhale gently through the nose, pinch your nose, and start the timer. Stop at the <span class="text-amberwarm font-medium">first distinct urge</span> to breathe.
+      </p>
+
+      <!-- Stopwatch Display -->
+      <div class="text-center py-3">
+        <div id="cpTimerDisplay" class="text-5xl font-light text-sand tabular-nums tracking-tight">00.0<span class="text-xl text-muted ml-0.5">s</span></div>
+      </div>
+
+      <!-- Stopwatch Controls -->
+      <div class="flex items-center gap-2">
+        <button id="cpStartStopBtn" type="button" class="flex-1 py-3 rounded-full bg-amberwarm hover:bg-ember text-obsidian font-semibold text-sm transition-all active:scale-95">
+          Start Hold
+        </button>
+        <button id="cpSaveBtn" type="button" class="hidden px-5 py-3 rounded-full bg-sage hover:bg-sage/90 text-obsidian font-semibold text-sm transition-all active:scale-95">
+          Save
+        </button>
+        <button id="cpResetBtn" type="button" class="p-3 rounded-full bg-obsidian border border-sand/10 text-muted hover:text-sand transition-colors" aria-label="Reset Stopwatch">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Last 7 Readings Sparkline & History -->
+      <div class="pt-3 border-t border-sand/10">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] uppercase tracking-wider text-muted">Last 7 Readings</span>
+          <span id="cpAvgLabel" class="text-[11px] text-sage font-medium"></span>
+        </div>
+        <div id="cpSparklineContainer" class="h-16 w-full bg-obsidian/60 rounded-2xl border border-sand/5 flex items-center justify-center px-3 py-2">
+          <span class="text-xs text-muted">No readings yet</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Buteyko 5-Minute Breathing Pacer Application
+     * Bulletproof HTML5 <audio> engine using programmatically synthesized 16-bit PCM WAV buffers.
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. STATE & CONSTANTS
+      // ==========================================
+      const SESSION_DURATION_SEC = 300; // 5 minutes
+
+      const PRESETS = {
+        gentle:   { name: 'Gentle',    inhale: 4, exhale: 5, pause: 2 },
+        classic:  { name: 'Classic',   inhale: 4, exhale: 6, pause: 4 },
+        presleep: { name: 'Pre-Sleep', inhale: 4, exhale: 7, pause: 3 },
+      };
+
+      const STORAGE_KEYS = {
+        DAILY: 'buteyko_daily_v1',
+        CP_HISTORY: 'buteyko_cp_history_v1',
+        SOUND: 'buteyko_sound_v1',
+        VOLUME: 'buteyko_volume_v1',
+      };
+
+      const state = {
+        preset: 'classic',
+        cadence: { inhale: 4, exhale: 6, pause: 4 },
+        isRunning: false,
+        sessionRemainingMs: SESSION_DURATION_SEC * 1000,
+        phase: 'inhale', // 'inhale' | 'exhale' | 'pause'
+        phaseRemainingMs: 4000,
+        lastTickTime: null,
+        timerId: null,
+        soundEnabled: true,
+        volume: 0.85,
+        audioUnlocked: false,
+        wakeLock: null,
+        // CP Stopwatch state
+        cpRunning: false,
+// ... existing code ... -->
+      const el = {
+        sessionTimer: document.getElementById('sessionTimerDisplay'),
+        sessionStatus: document.getElementById('sessionStatusText'),
+        wakeLockBadge: document.getElementById('wakeLockBadge'),
+        pacerGlow: document.getElementById('pacerGlow'),
+// ... existing code ... -->
+      function startSession() {
+        if (state.sessionRemainingMs <= 0) {
+          resetSession();
+        }
+        // Synchronously unlock all audio elements inside this click/tap
+        unlockAllAudio(state.phase);
+        // Keep phone screen awake during the 5-minute session
+        requestWakeLock();
+
+        state.isRunning = true;
+        state.lastTickTime = Date.now();
+// ... existing code ... -->
+      function pauseSession() {
+        state.isRunning = false;
+        clearInterval(state.timerId);
+        releaseWakeLock();
+        el.playIcon.classList.remove('hidden');
+// ... existing code ... -->
+      function resetSession() {
+        state.isRunning = false;
+        clearInterval(state.timerId);
+        releaseWakeLock();
+        state.sessionRemainingMs = SESSION_DURATION_SEC * 1000;
+// ... existing code ... -->
+      function completeSession() {
+        state.isRunning = false;
+        clearInterval(state.timerId);
+        releaseWakeLock();
+        state.sessionRemainingMs = 0;
+// ... existing code ... -->
+      // ==========================================
+      // 9. SCREEN WAKE LOCK & HOME SCREEN ICON
+      // ==========================================
+      function setWakeLockUI(active) {
+        if (!el.wakeLockBadge) return;
+        if (active) {
+          el.wakeLockBadge.classList.remove('hidden');
+          el.wakeLockBadge.classList.add('inline-flex');
+        } else {
+          el.wakeLockBadge.classList.add('hidden');
+          el.wakeLockBadge.classList.remove('inline-flex');
+        }
+      }
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || state.wakeLock) return;
+        try {
+          state.wakeLock = await navigator.wakeLock.request('screen');
+          setWakeLockUI(true);
+          state.wakeLock.addEventListener('release', () => {
+            state.wakeLock = null;
+            setWakeLockUI(false);
+          });
+        } catch (err) {
+          // Fail silently on unsupported browsers or low-power mode restrictions
+          state.wakeLock = null;
+          setWakeLockUI(false);
+        }
+      }
+
+      async function releaseWakeLock() {
+        if (!state.wakeLock) {
+          setWakeLockUI(false);
+          return;
+        }
+        try {
+          await state.wakeLock.release();
+        } catch (err) {
+          // Ignore release errors
+        } finally {
+          state.wakeLock = null;
+          setWakeLockUI(false);
+        }
+      }
+
+      // Re-acquire wake lock automatically if user switches back to the app mid-session
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && state.isRunning) {
+          requestWakeLock();
+        }
+      });
+
+      // Dynamically generate a crisp 180x180 PNG apple-touch-icon on load
+      function generateAppleTouchIcon() {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 180;
+          canvas.height = 180;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+
+          // Obsidian background
+          ctx.fillStyle = '#0d0e11';
+          ctx.fillRect(0, 0, 180, 180);
+
+          // Soft ambient glow
+          const grad = ctx.createRadialGradient(90, 90, 18, 90, 90, 72);
+          grad.addColorStop(0, 'rgba(217, 155, 82, 0.28)');
+          grad.addColorStop(1, 'rgba(217, 155, 82, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(90, 90, 72, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer breathing ring
+          ctx.strokeStyle = 'rgba(217, 155, 82, 0.45)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(90, 90, 56, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Inner breathing circle
+          ctx.strokeStyle = '#d99b52';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(90, 90, 34, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Center amber focal dot
+          ctx.fillStyle = '#d99b52';
+          ctx.beginPath();
+          ctx.arc(90, 90, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          const link = document.getElementById('appleTouchIcon');
+          if (link) {
+            link.href = canvas.toDataURL('image/png');
+          }
+        } catch (err) {
+          // Ignore canvas errors
+        }
+      }
+
+      // ==========================================
+      // 10. EVENT LISTENERS & INITIALIZATION
+      // ==========================================
+      el.playPauseBtn.addEventListener('click', () => {
+// ... existing code ... -->
+      // Initialize WAV audio bank, Home Screen icon, and UI
+      generateAppleTouchIcon();
+      initAudioBank();
+      updateSoundUI();
+      updateCadenceUI();
+      renderDailyTracker();
+      renderCpHistory();
+      resetSession();
+    })();
+  </script>
+</body>
+</html>
