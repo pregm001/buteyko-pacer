@@ -346,14 +346,330 @@
         wakeLock: null,
         // CP Stopwatch state
         cpRunning: false,
-// ... existing code ... -->
+        cpStartTime: null,
+        cpElapsedMs: 0,
+        cpRafId: null,
+      };
+
+      // ==========================================
+      // 2. DOM ELEMENTS
+      // ==========================================
       const el = {
         sessionTimer: document.getElementById('sessionTimerDisplay'),
         sessionStatus: document.getElementById('sessionStatusText'),
         wakeLockBadge: document.getElementById('wakeLockBadge'),
         pacerGlow: document.getElementById('pacerGlow'),
-// ... existing code ... -->
+        pacerHalo: document.getElementById('pacerHalo'),
+        pacerCore: document.getElementById('pacerCore'),
+        phaseLabel: document.getElementById('phaseLabel'),
+        phaseCountdown: document.getElementById('phaseCountdown'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playIcon: document.getElementById('playIcon'),
+        pauseIcon: document.getElementById('pauseIcon'),
+        playPauseText: document.getElementById('playPauseText'),
+        resetBtn: document.getElementById('resetBtn'),
+        soundToggleBtn: document.getElementById('soundToggleBtn'),
+        soundOnIcon: document.getElementById('soundOnIcon'),
+        soundOffIcon: document.getElementById('soundOffIcon'),
+        testSoundBtn: document.getElementById('testSoundBtn'),
+        volumeSlider: document.getElementById('volumeSlider'),
+        volumeLabel: document.getElementById('volumeLabel'),
+        presetBtns: document.querySelectorAll('.preset-btn'),
+        toggleCustomBtn: document.getElementById('toggleCustomBtn'),
+        customChevron: document.getElementById('customChevron'),
+        customPanel: document.getElementById('customPanel'),
+        adjBtns: document.querySelectorAll('.adj-btn'),
+        valInhale: document.getElementById('valInhale'),
+        valExhale: document.getElementById('valExhale'),
+        valPause: document.getElementById('valPause'),
+        slotPills: document.querySelectorAll('.slot-pill'),
+        toast: document.getElementById('toast'),
+        // CP Modal
+        openCpBtn: document.getElementById('openCpBtn'),
+        closeCpBtn: document.getElementById('closeCpBtn'),
+        cpModal: document.getElementById('cpModal'),
+        headerLatestCp: document.getElementById('headerLatestCp'),
+        cpTimerDisplay: document.getElementById('cpTimerDisplay'),
+        cpStartStopBtn: document.getElementById('cpStartStopBtn'),
+        cpSaveBtn: document.getElementById('cpSaveBtn'),
+        cpResetBtn: document.getElementById('cpResetBtn'),
+        cpSparklineContainer: document.getElementById('cpSparklineContainer'),
+        cpAvgLabel: document.getElementById('cpAvgLabel'),
+      };
+
+      // ==========================================
+      // 3. SYNTHESIZED WAV AUDIO ENGINE
+      // ==========================================
+      const audioBank = {};
+
+      function createWavBlobUrl(tones, durationSec) {
+        const sampleRate = 22050;
+        const numSamples = Math.floor(sampleRate * durationSec);
+        const buffer = new ArrayBuffer(44 + numSamples * 2);
+        const view = new DataView(buffer);
+
+        function writeStr(offset, str) {
+          for (let i = 0; i < str.length; i++) {
+            view.setUint8(offset + i, str.charCodeAt(i));
+          }
+        }
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + numSamples * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); // PCM
+        view.setUint16(22, 1, true); // Mono
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, numSamples * 2, true);
+
+        const attackSamples = Math.floor(sampleRate * 0.025);
+        for (let i = 0; i < numSamples; i++) {
+          const t = i / sampleRate;
+          let sample = 0;
+          for (let k = 0; k < tones.length; k++) {
+            const tone = tones[k];
+            const start = tone.delay || 0;
+            if (t >= start) {
+              const lt = t - start;
+              const envAttack = lt < 0.025 ? lt / 0.025 : 1;
+              const envDecay = Math.exp(-lt * (tone.decay || 3.2));
+              sample += Math.sin(2 * Math.PI * tone.freq * lt) * tone.amp * envAttack * envDecay;
+            }
+          }
+          // Soft fade out on last 20ms to avoid any click
+          const remaining = numSamples - i;
+          if (remaining < attackSamples) {
+            sample *= remaining / attackSamples;
+          }
+          const clamped = Math.max(-0.98, Math.min(0.98, sample));
+          view.setInt16(44 + i * 2, Math.floor(clamped * 32767), true);
+        }
+
+        const blob = new Blob([buffer], { type: 'audio/wav' });
+        return URL.createObjectURL(blob);
+      }
+
+      function initAudioBank() {
+        // Restore persisted audio preferences
+        try {
+          const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND);
+          if (savedSound !== null) state.soundEnabled = savedSound === 'true';
+          const savedVol = localStorage.getItem(STORAGE_KEYS.VOLUME);
+          if (savedVol !== null) {
+            const parsed = parseFloat(savedVol);
+            if (!isNaN(parsed)) state.volume = Math.max(0, Math.min(1, parsed));
+          }
+        } catch (e) {}
+
+        const defs = {
+          inhale: {
+            dur: 1.4,
+            tones: [
+              { freq: 396, amp: 0.42, decay: 2.6 },
+              { freq: 594, amp: 0.16, decay: 3.8 },
+              { freq: 792, amp: 0.06, decay: 5.0 },
+            ],
+          },
+          exhale: {
+            dur: 1.5,
+            tones: [
+              { freq: 297, amp: 0.44, decay: 2.3 },
+              { freq: 445.5, amp: 0.14, decay: 3.4 },
+            ],
+          },
+          pause: {
+            dur: 1.1,
+            tones: [
+              { freq: 220, amp: 0.32, decay: 3.2 },
+              { freq: 330, amp: 0.08, decay: 4.5 },
+            ],
+          },
+          complete: {
+            dur: 2.4,
+            tones: [
+              { freq: 297, amp: 0.30, decay: 1.8, delay: 0.0 },
+              { freq: 396, amp: 0.28, decay: 1.8, delay: 0.22 },
+              { freq: 594, amp: 0.24, decay: 1.6, delay: 0.44 },
+            ],
+          },
+        };
+
+        Object.keys(defs).forEach((key) => {
+          const url = createWavBlobUrl(defs[key].tones, defs[key].dur);
+          const audio = new Audio(url);
+          audio.preload = 'auto';
+          audio.volume = state.volume;
+          audioBank[key] = audio;
+        });
+      }
+
+      function unlockAllAudio(playKey) {
+        if (!state.audioUnlocked) {
+          Object.keys(audioBank).forEach((key) => {
+            const a = audioBank[key];
+            if (!a) return;
+            if (key === playKey && state.soundEnabled && state.volume > 0) {
+              a.volume = state.volume;
+              a.currentTime = 0;
+              a.play().catch(() => {});
+            } else {
+              const prevVol = a.volume;
+              a.volume = 0;
+              const p = a.play();
+              if (p && typeof p.then === 'function') {
+                p.then(() => {
+                  a.pause();
+                  a.currentTime = 0;
+                  a.volume = prevVol;
+                }).catch(() => {
+                  a.volume = prevVol;
+                });
+              }
+            }
+          });
+          state.audioUnlocked = true;
+        } else if (playKey) {
+          playChime(playKey);
+        }
+      }
+
+      function playChime(key) {
+        if (!state.soundEnabled || state.volume <= 0) return;
+        const a = audioBank[key];
+        if (!a) return;
+        try {
+          a.pause();
+          a.currentTime = 0;
+          a.volume = state.volume;
+          a.play().catch(() => {});
+        } catch (e) {}
+      }
+
+      function updateSoundUI() {
+        if (state.soundEnabled) {
+          el.soundOnIcon.classList.remove('hidden');
+          el.soundOffIcon.classList.add('hidden');
+          el.soundToggleBtn.classList.add('text-amberwarm');
+          el.soundToggleBtn.classList.remove('text-muted');
+        } else {
+          el.soundOnIcon.classList.add('hidden');
+          el.soundOffIcon.classList.remove('hidden');
+          el.soundToggleBtn.classList.remove('text-amberwarm');
+          el.soundToggleBtn.classList.add('text-muted');
+        }
+        const pct = Math.round(state.volume * 100);
+        el.volumeSlider.value = pct;
+        el.volumeLabel.textContent = pct + '%';
+        Object.keys(audioBank).forEach((k) => {
+          if (audioBank[k]) audioBank[k].volume = state.volume;
+        });
+      }
+
+      // ==========================================
+      // 4. PACER ANIMATION & SESSION ENGINE
+      // ==========================================
+      function formatTime(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+      }
+
+      function applyPhaseVisuals(phase, durationSec, isIdle) {
+        const durMs = Math.max(250, Math.round(durationSec * 1000));
+        el.pacerGlow.style.transitionDuration = durMs + 'ms';
+        el.pacerHalo.style.transitionDuration = durMs + 'ms';
+        el.pacerCore.style.transitionDuration = durMs + 'ms';
+
+        if (isIdle) {
+          el.pacerGlow.style.transform = 'scale(0.85)';
+          el.pacerHalo.style.transform = 'scale(0.85)';
+          el.pacerCore.style.transform = 'scale(0.85)';
+          el.pacerCore.style.borderColor = 'rgba(229, 152, 82, 0.30)';
+          el.pacerHalo.style.borderColor = 'rgba(229, 152, 82, 0.20)';
+          el.phaseLabel.textContent = 'Press Start';
+          el.phaseLabel.className = 'text-xs sm:text-sm font-medium tracking-wide text-amberwarm/90 transition-colors duration-500';
+          return;
+        }
+
+        if (phase === 'inhale') {
+          el.pacerGlow.style.transform = 'scale(1.30)';
+          el.pacerHalo.style.transform = 'scale(1.22)';
+          el.pacerCore.style.transform = 'scale(1.18)';
+          el.pacerCore.style.borderColor = 'rgba(229, 152, 82, 0.65)';
+          el.pacerHalo.style.borderColor = 'rgba(229, 152, 82, 0.35)';
+          el.phaseLabel.textContent = 'Inhale lightly';
+          el.phaseLabel.className = 'text-xs sm:text-sm font-medium tracking-wide text-amberwarm transition-colors duration-500';
+        } else if (phase === 'exhale') {
+          el.pacerGlow.style.transform = 'scale(0.88)';
+          el.pacerHalo.style.transform = 'scale(0.86)';
+          el.pacerCore.style.transform = 'scale(0.85)';
+          el.pacerCore.style.borderColor = 'rgba(194, 94, 68, 0.50)';
+          el.pacerHalo.style.borderColor = 'rgba(194, 94, 68, 0.25)';
+          el.phaseLabel.textContent = 'Exhale gently';
+          el.phaseLabel.className = 'text-xs sm:text-sm font-medium tracking-wide text-terracotta transition-colors duration-500';
+        } else {
+          el.pacerGlow.style.transform = 'scale(0.78)';
+          el.pacerHalo.style.transform = 'scale(0.82)';
+          el.pacerCore.style.transform = 'scale(0.82)';
+          el.pacerCore.style.borderColor = 'rgba(124, 152, 133, 0.55)';
+          el.pacerHalo.style.borderColor = 'rgba(124, 152, 133, 0.25)';
+          el.phaseLabel.textContent = 'Pause';
+          el.phaseLabel.className = 'text-xs sm:text-sm font-medium tracking-wide text-sage transition-colors duration-500';
+        }
+      }
+
+      function nextPhase(current) {
+        if (current === 'inhale') return 'exhale';
+        if (current === 'exhale') return state.cadence.pause > 0 ? 'pause' : 'inhale';
+        return 'inhale';
+      }
+
+      function enterPhase(phase, playAudio) {
+        state.phase = phase;
+        const durSec = state.cadence[phase];
+        state.phaseRemainingMs = durSec * 1000;
+        el.phaseCountdown.textContent = String(durSec);
+        // Defer transform slightly on initial start so browser animates from 0.85
+        requestAnimationFrame(() => {
+          applyPhaseVisuals(phase, durSec, false);
+        });
+        if (playAudio) {
+          playChime(phase);
+        }
+      }
+
+      function tick() {
+        if (!state.isRunning) return;
+        const now = Date.now();
+        const dt = now - state.lastTickTime;
+        state.lastTickTime = now;
+
+        state.sessionRemainingMs -= dt;
+        if (state.sessionRemainingMs <= 0) {
+          completeSession();
+          return;
+        }
+
+        state.phaseRemainingMs -= dt;
+        if (state.phaseRemainingMs <= 0) {
+          const next = nextPhase(state.phase);
+          enterPhase(next, true);
+        } else {
+          el.phaseCountdown.textContent = String(Math.max(1, Math.ceil(state.phaseRemainingMs / 1000)));
+        }
+
+        el.sessionTimer.textContent = formatTime(state.sessionRemainingMs);
+      }
+
       function startSession() {
+        const isFresh = state.sessionRemainingMs === SESSION_DURATION_SEC * 1000;
         if (state.sessionRemainingMs <= 0) {
           resetSession();
         }
@@ -364,25 +680,288 @@
 
         state.isRunning = true;
         state.lastTickTime = Date.now();
-// ... existing code ... -->
+
+        el.playIcon.classList.add('hidden');
+        el.pauseIcon.classList.remove('hidden');
+        el.playPauseText.textContent = 'Pause';
+        el.sessionStatus.textContent = 'In Progress · Nasal & Light';
+
+        const remainingPhaseSec = Math.max(0.3, state.phaseRemainingMs / 1000);
+        el.phaseCountdown.textContent = String(Math.max(1, Math.ceil(remainingPhaseSec)));
+        requestAnimationFrame(() => {
+          applyPhaseVisuals(state.phase, isFresh ? state.cadence[state.phase] : remainingPhaseSec, false);
+        });
+
+        clearInterval(state.timerId);
+        state.timerId = setInterval(tick, 100);
+      }
+
       function pauseSession() {
         state.isRunning = false;
         clearInterval(state.timerId);
         releaseWakeLock();
         el.playIcon.classList.remove('hidden');
-// ... existing code ... -->
+        el.pauseIcon.classList.add('hidden');
+        el.playPauseText.textContent = 'Resume';
+        el.sessionStatus.textContent = 'Paused';
+      }
+
       function resetSession() {
         state.isRunning = false;
         clearInterval(state.timerId);
         releaseWakeLock();
         state.sessionRemainingMs = SESSION_DURATION_SEC * 1000;
-// ... existing code ... -->
+        state.phase = 'inhale';
+        state.phaseRemainingMs = state.cadence.inhale * 1000;
+
+        el.sessionTimer.textContent = formatTime(state.sessionRemainingMs);
+        el.sessionStatus.textContent = 'Ready · 5-Min Session';
+        el.phaseCountdown.textContent = String(state.cadence.inhale);
+        el.playIcon.classList.remove('hidden');
+        el.pauseIcon.classList.add('hidden');
+        el.playPauseText.textContent = 'Start Session';
+        applyPhaseVisuals('inhale', 0.6, true);
+      }
+
       function completeSession() {
         state.isRunning = false;
         clearInterval(state.timerId);
         releaseWakeLock();
         state.sessionRemainingMs = 0;
-// ... existing code ... -->
+
+        el.sessionTimer.textContent = '00:00';
+        el.sessionStatus.textContent = 'Complete · Well Done';
+        el.phaseLabel.textContent = 'Complete';
+        el.phaseLabel.className = 'text-xs sm:text-sm font-medium tracking-wide text-sage transition-colors duration-500';
+        el.phaseCountdown.textContent = '✓';
+        el.playIcon.classList.remove('hidden');
+        el.pauseIcon.classList.add('hidden');
+        el.playPauseText.textContent = 'Restart';
+
+        el.pacerGlow.style.transitionDuration = '800ms';
+        el.pacerHalo.style.transitionDuration = '800ms';
+        el.pacerCore.style.transitionDuration = '800ms';
+        el.pacerGlow.style.transform = 'scale(0.95)';
+        el.pacerHalo.style.transform = 'scale(0.95)';
+        el.pacerCore.style.transform = 'scale(0.95)';
+        el.pacerCore.style.borderColor = 'rgba(124, 152, 133, 0.7)';
+
+        playChime('complete');
+        markCurrentTimeSlotDone();
+        showToast('5-min session complete');
+      }
+
+      // ==========================================
+      // 5. CADENCE PRESETS & CUSTOMIZER
+      // ==========================================
+      function updateCadenceUI() {
+        el.valInhale.textContent = state.cadence.inhale;
+        el.valExhale.textContent = state.cadence.exhale;
+        el.valPause.textContent = state.cadence.pause;
+
+        el.presetBtns.forEach((btn) => {
+          const key = btn.dataset.preset;
+          const isMatch =
+            PRESETS[key] &&
+            PRESETS[key].inhale === state.cadence.inhale &&
+            PRESETS[key].exhale === state.cadence.exhale &&
+            PRESETS[key].pause === state.cadence.pause;
+          const titleEl = btn.querySelector('div:first-child');
+          if (isMatch) {
+            btn.classList.add('border-amberwarm/60');
+            btn.classList.remove('border-sand/10');
+            if (titleEl) {
+              titleEl.classList.add('text-amberwarm');
+              titleEl.classList.remove('text-sand');
+            }
+          } else {
+            btn.classList.remove('border-amberwarm/60');
+            btn.classList.add('border-sand/10');
+            if (titleEl) {
+              titleEl.classList.remove('text-amberwarm');
+              titleEl.classList.add('text-sand');
+            }
+          }
+        });
+
+        if (!state.isRunning && state.sessionRemainingMs === SESSION_DURATION_SEC * 1000) {
+          state.phaseRemainingMs = state.cadence.inhale * 1000;
+          el.phaseCountdown.textContent = String(state.cadence.inhale);
+        }
+      }
+
+      // ==========================================
+      // 6. DAILY 3x TRACKER
+      // ==========================================
+      function getTodayKey() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+
+      function loadDailyState() {
+        const today = getTodayKey();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.DAILY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.date === today) {
+              return parsed;
+            }
+          }
+        } catch (e) {}
+        return { date: today, slots: { morning: false, midday: false, presleep: false } };
+      }
+
+      function saveDailyState(daily) {
+        try {
+          localStorage.setItem(STORAGE_KEYS.DAILY, JSON.stringify(daily));
+        } catch (e) {}
+      }
+
+      function markCurrentTimeSlotDone() {
+        const hour = new Date().getHours();
+        const slot = hour < 12 ? 'morning' : hour < 18 ? 'midday' : 'presleep';
+        const daily = loadDailyState();
+        daily.slots[slot] = true;
+        saveDailyState(daily);
+        renderDailyTracker();
+      }
+
+      function renderDailyTracker() {
+        const daily = loadDailyState();
+        el.slotPills.forEach((btn) => {
+          const slot = btn.dataset.slot;
+          const done = Boolean(daily.slots[slot]);
+          const dot = btn.querySelector('.slot-dot');
+          if (done) {
+            btn.classList.add('border-sage/40', 'text-sand', 'bg-sage/10');
+            btn.classList.remove('border-sand/5', 'text-muted', 'bg-charcoal');
+            if (dot) {
+              dot.classList.add('bg-sage', 'border-sage');
+              dot.classList.remove('border-muted/50');
+              dot.innerHTML = '<svg class="w-2.5 h-2.5 text-obsidian" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+            }
+          } else {
+            btn.classList.remove('border-sage/40', 'text-sand', 'bg-sage/10');
+            btn.classList.add('border-sand/5', 'text-muted', 'bg-charcoal');
+            if (dot) {
+              dot.classList.remove('bg-sage', 'border-sage');
+              dot.classList.add('border-muted/50');
+              dot.innerHTML = '';
+            }
+          }
+        });
+      }
+
+      // ==========================================
+      // 7. CONTROL PAUSE (CP) STOPWATCH & HISTORY
+      // ==========================================
+      function loadCpHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEYS.CP_HISTORY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr)) return arr;
+          }
+        } catch (e) {}
+        return [];
+      }
+
+      function saveCpReading(seconds) {
+        const history = loadCpHistory();
+        history.push({ ts: Date.now(), sec: Number(seconds.toFixed(1)) });
+        const trimmed = history.slice(-30);
+        try {
+          localStorage.setItem(STORAGE_KEYS.CP_HISTORY, JSON.stringify(trimmed));
+        } catch (e) {}
+        renderCpHistory();
+      }
+
+      function renderCpHistory() {
+        const history = loadCpHistory();
+        const recent = history.slice(-7);
+
+        if (recent.length === 0) {
+          el.headerLatestCp.classList.add('hidden');
+          el.cpAvgLabel.textContent = '';
+          el.cpSparklineContainer.innerHTML = '<span class="text-xs text-muted">No readings yet</span>';
+          return;
+        }
+
+        const latest = recent[recent.length - 1].sec;
+        el.headerLatestCp.textContent = Math.round(latest) + 's';
+        el.headerLatestCp.classList.remove('hidden');
+
+        const avg = recent.reduce((sum, r) => sum + r.sec, 0) / recent.length;
+        el.cpAvgLabel.textContent = 'Avg ' + avg.toFixed(1) + 's';
+
+        const vals = recent.map((r) => r.sec);
+        const minV = Math.min(...vals, 5);
+        const maxV = Math.max(...vals, minV + 10);
+        const w = 260;
+        const h = 44;
+        const padX = 14;
+        const padY = 10;
+
+        const pts = vals.map((v, idx) => {
+          const x = vals.length === 1 ? w / 2 : padX + (idx / (vals.length - 1)) * (w - padX * 2);
+          const y = h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
+          return { x, y, v };
+        });
+
+        const polyline = pts.map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ');
+        const dots = pts
+          .map(
+            (p) =>
+              `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="#7c9885" />` +
+              `<text x="${p.x.toFixed(1)}" y="${Math.max(9, p.y - 6).toFixed(1)}" text-anchor="middle" fill="#8c857b" font-size="8.5" font-family="Inter, sans-serif">${Math.round(p.v)}s</text>`
+          )
+          .join('');
+
+        el.cpSparklineContainer.innerHTML = `
+          <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible">
+            ${pts.length > 1 ? `<polyline fill="none" stroke="#7c9885" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${polyline}" opacity="0.85" />` : ''}
+            ${dots}
+          </svg>
+        `;
+      }
+
+      function updateCpDisplay(ms) {
+        const sec = (ms / 1000).toFixed(1).padStart(4, '0');
+        el.cpTimerDisplay.innerHTML = sec + '<span class="text-xl text-muted ml-0.5">s</span>';
+      }
+
+      function cpLoop() {
+        if (!state.cpRunning) return;
+        state.cpElapsedMs = performance.now() - state.cpStartTime;
+        updateCpDisplay(state.cpElapsedMs);
+        state.cpRafId = requestAnimationFrame(cpLoop);
+      }
+
+      function resetCpStopwatch() {
+        state.cpRunning = false;
+        cancelAnimationFrame(state.cpRafId);
+        state.cpElapsedMs = 0;
+        updateCpDisplay(0);
+        el.cpStartStopBtn.textContent = 'Start Hold';
+        el.cpSaveBtn.classList.add('hidden');
+      }
+
+      // ==========================================
+      // 8. TOAST HELPER
+      // ==========================================
+      let toastTimeout = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('opacity-0');
+        el.toast.classList.add('opacity-100');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          el.toast.classList.remove('opacity-100');
+          el.toast.classList.add('opacity-0');
+        }, 2800);
+      }
+
       // ==========================================
       // 9. SCREEN WAKE LOCK & HOME SCREEN ICON
       // ==========================================
@@ -490,7 +1069,138 @@
       // 10. EVENT LISTENERS & INITIALIZATION
       // ==========================================
       el.playPauseBtn.addEventListener('click', () => {
-// ... existing code ... -->
+        if (state.isRunning) {
+          pauseSession();
+        } else {
+          startSession();
+        }
+      });
+
+      el.resetBtn.addEventListener('click', () => {
+        resetSession();
+      });
+
+      el.soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        try {
+          localStorage.setItem(STORAGE_KEYS.SOUND, String(state.soundEnabled));
+        } catch (e) {}
+        updateSoundUI();
+      });
+
+      el.testSoundBtn.addEventListener('click', () => {
+        if (!state.soundEnabled) {
+          state.soundEnabled = true;
+          try {
+            localStorage.setItem(STORAGE_KEYS.SOUND, 'true');
+          } catch (e) {}
+          updateSoundUI();
+        }
+        unlockAllAudio('inhale');
+      });
+
+      el.volumeSlider.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.volume = Math.max(0, Math.min(1, val / 100));
+        try {
+          localStorage.setItem(STORAGE_KEYS.VOLUME, String(state.volume));
+        } catch (err) {}
+        updateSoundUI();
+      });
+
+      el.presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          if (!PRESETS[key]) return;
+          state.preset = key;
+          state.cadence = {
+            inhale: PRESETS[key].inhale,
+            exhale: PRESETS[key].exhale,
+            pause: PRESETS[key].pause,
+          };
+          updateCadenceUI();
+        });
+      });
+
+      el.toggleCustomBtn.addEventListener('click', () => {
+        const isHidden = el.customPanel.classList.toggle('hidden');
+        el.customChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      el.adjBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const field = btn.dataset.adjust;
+          const delta = parseInt(btn.dataset.delta, 10);
+          const limits = {
+            inhale: [2, 8],
+            exhale: [3, 12],
+            pause: [0, 10],
+          };
+          if (!limits[field]) return;
+          const [min, max] = limits[field];
+          state.cadence[field] = Math.max(min, Math.min(max, state.cadence[field] + delta));
+          updateCadenceUI();
+        });
+      });
+
+      el.slotPills.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slot = btn.dataset.slot;
+          const daily = loadDailyState();
+          daily.slots[slot] = !daily.slots[slot];
+          saveDailyState(daily);
+          renderDailyTracker();
+        });
+      });
+
+      // CP Modal Listeners
+      el.openCpBtn.addEventListener('click', () => {
+        el.cpModal.classList.remove('hidden');
+        el.cpModal.classList.add('flex');
+      });
+
+      function closeCpModal() {
+        if (state.cpRunning) {
+          state.cpRunning = false;
+          cancelAnimationFrame(state.cpRafId);
+          el.cpStartStopBtn.textContent = 'Start Hold';
+        }
+        el.cpModal.classList.add('hidden');
+        el.cpModal.classList.remove('flex');
+      }
+
+      el.closeCpBtn.addEventListener('click', closeCpModal);
+      el.cpModal.addEventListener('click', (e) => {
+        if (e.target === el.cpModal) closeCpModal();
+      });
+
+      el.cpStartStopBtn.addEventListener('click', () => {
+        if (!state.cpRunning) {
+          state.cpRunning = true;
+          state.cpStartTime = performance.now() - state.cpElapsedMs;
+          el.cpStartStopBtn.textContent = 'Stop';
+          el.cpSaveBtn.classList.add('hidden');
+          cpLoop();
+        } else {
+          state.cpRunning = false;
+          cancelAnimationFrame(state.cpRafId);
+          el.cpStartStopBtn.textContent = 'Resume';
+          if (state.cpElapsedMs >= 1000) {
+            el.cpSaveBtn.classList.remove('hidden');
+          }
+        }
+      });
+
+      el.cpSaveBtn.addEventListener('click', () => {
+        if (state.cpElapsedMs >= 1000) {
+          saveCpReading(state.cpElapsedMs / 1000);
+          showToast('Control Pause saved (' + (state.cpElapsedMs / 1000).toFixed(1) + 's)');
+          resetCpStopwatch();
+        }
+      });
+
+      el.cpResetBtn.addEventListener('click', resetCpStopwatch);
+
       // Initialize WAV audio bank, Home Screen icon, and UI
       generateAppleTouchIcon();
       initAudioBank();
