@@ -182,21 +182,16 @@
       </div>
     </main>
 
-    <!-- Cadence Presets & Customizer -->
-    <section class="space-y-3 mb-4">
-      <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Buteyko Cadence Presets">
-        <button data-preset="gentle" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-sand/10 text-left transition-all hover:border-amberwarm/40">
-          <div class="text-xs font-medium text-sand">Gentle</div>
-          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 5 · 2s</div>
-        </button>
-        <button data-preset="classic" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-amberwarm/60 text-left transition-all hover:border-amberwarm/60">
-          <div class="text-xs font-medium text-amberwarm">Classic</div>
-          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 6 · 4s</div>
-        </button>
-        <button data-preset="presleep" class="preset-btn p-2.5 rounded-2xl bg-charcoal border border-sand/10 text-left transition-all hover:border-amberwarm/40">
-          <div class="text-xs font-medium text-sand">Pre-Sleep</div>
-          <div class="text-[11px] text-muted mt-0.5 tabular-nums">4 · 7 · 3s</div>
-        </button>
+    <!-- Active Cadence & Customizer -->
+    <section class="space-y-2.5 mb-4">
+      <div class="flex items-center justify-center">
+        <div id="cadenceSummary" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-charcoal border border-amberwarm/35 text-xs text-sand/90 tabular-nums">
+          <span class="text-amberwarm font-medium">4s</span>
+          <span class="text-muted">Inhale</span>
+          <span class="text-sand/20">·</span>
+          <span class="text-terracotta font-medium">6s</span>
+          <span class="text-muted">Exhale</span>
+        </div>
       </div>
 
       <!-- Collapsible Custom Cadence Adjuster -->
@@ -232,7 +227,7 @@
             <span class="text-[10px] uppercase tracking-wider text-muted mb-1.5">Pause</span>
             <div class="flex items-center gap-2">
               <button data-adjust="pause" data-delta="-1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">-</button>
-              <span id="valPause" class="text-xs font-medium text-sand w-4 text-center tabular-nums">4</span>
+              <span id="valPause" class="text-xs font-medium text-sand w-4 text-center tabular-nums">0</span>
               <button data-adjust="pause" data-delta="1" class="adj-btn w-6 h-6 rounded-full bg-obsidian border border-sand/10 text-sand/80 hover:border-amberwarm/50 text-xs flex items-center justify-center">+</button>
             </div>
           </div>
@@ -318,12 +313,6 @@
       // ==========================================
       const SESSION_DURATION_SEC = 300; // 5 minutes
 
-      const PRESETS = {
-        gentle:   { name: 'Gentle',    inhale: 4, exhale: 5, pause: 2 },
-        classic:  { name: 'Classic',   inhale: 4, exhale: 6, pause: 4 },
-        presleep: { name: 'Pre-Sleep', inhale: 4, exhale: 7, pause: 3 },
-      };
-
       const STORAGE_KEYS = {
         DAILY: 'buteyko_daily_v1',
         CP_HISTORY: 'buteyko_cp_history_v1',
@@ -332,8 +321,7 @@
       };
 
       const state = {
-        preset: 'classic',
-        cadence: { inhale: 4, exhale: 6, pause: 4 },
+        cadence: { inhale: 4, exhale: 6, pause: 0 },
         isRunning: false,
         sessionRemainingMs: SESSION_DURATION_SEC * 1000,
         phase: 'inhale', // 'inhale' | 'exhale' | 'pause'
@@ -374,7 +362,7 @@
         testSoundBtn: document.getElementById('testSoundBtn'),
         volumeSlider: document.getElementById('volumeSlider'),
         volumeLabel: document.getElementById('volumeLabel'),
-        presetBtns: document.querySelectorAll('.preset-btn'),
+        cadenceSummary: document.getElementById('cadenceSummary'),
         toggleCustomBtn: document.getElementById('toggleCustomBtn'),
         customChevron: document.getElementById('customChevron'),
         customPanel: document.getElementById('customPanel'),
@@ -752,37 +740,25 @@
       }
 
       // ==========================================
-      // 5. CADENCE PRESETS & CUSTOMIZER
+      // 5. CADENCE DISPLAY & CUSTOMIZER
       // ==========================================
       function updateCadenceUI() {
         el.valInhale.textContent = state.cadence.inhale;
         el.valExhale.textContent = state.cadence.exhale;
         el.valPause.textContent = state.cadence.pause;
 
-        el.presetBtns.forEach((btn) => {
-          const key = btn.dataset.preset;
-          const isMatch =
-            PRESETS[key] &&
-            PRESETS[key].inhale === state.cadence.inhale &&
-            PRESETS[key].exhale === state.cadence.exhale &&
-            PRESETS[key].pause === state.cadence.pause;
-          const titleEl = btn.querySelector('div:first-child');
-          if (isMatch) {
-            btn.classList.add('border-amberwarm/60');
-            btn.classList.remove('border-sand/10');
-            if (titleEl) {
-              titleEl.classList.add('text-amberwarm');
-              titleEl.classList.remove('text-sand');
-            }
-          } else {
-            btn.classList.remove('border-amberwarm/60');
-            btn.classList.add('border-sand/10');
-            if (titleEl) {
-              titleEl.classList.remove('text-amberwarm');
-              titleEl.classList.add('text-sand');
-            }
-          }
-        });
+        if (el.cadenceSummary) {
+          const pausePart = state.cadence.pause > 0
+            ? `<span class="text-sand/20">·</span><span class="text-sage font-medium">${state.cadence.pause}s</span><span class="text-muted">Pause</span>`
+            : '';
+          el.cadenceSummary.innerHTML =
+            `<span class="text-amberwarm font-medium">${state.cadence.inhale}s</span>` +
+            `<span class="text-muted">Inhale</span>` +
+            `<span class="text-sand/20">·</span>` +
+            `<span class="text-terracotta font-medium">${state.cadence.exhale}s</span>` +
+            `<span class="text-muted">Exhale</span>` +
+            pausePart;
+        }
 
         if (!state.isRunning && state.sessionRemainingMs === SESSION_DURATION_SEC * 1000) {
           state.phaseRemainingMs = state.cadence.inhale * 1000;
@@ -1106,20 +1082,6 @@
           localStorage.setItem(STORAGE_KEYS.VOLUME, String(state.volume));
         } catch (err) {}
         updateSoundUI();
-      });
-
-      el.presetBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const key = btn.dataset.preset;
-          if (!PRESETS[key]) return;
-          state.preset = key;
-          state.cadence = {
-            inhale: PRESETS[key].inhale,
-            exhale: PRESETS[key].exhale,
-            pause: PRESETS[key].pause,
-          };
-          updateCadenceUI();
-        });
       });
 
       el.toggleCustomBtn.addEventListener('click', () => {
